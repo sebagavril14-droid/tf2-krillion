@@ -145,16 +145,13 @@ export default function PayloadTrack({
         ? startCoords.x + 180
         : window.innerWidth * 0.5;
 
-      // Keep impact safely inside the horizontal viewport on both mobile and desktop
       const endX = Math.max(80, Math.min(window.innerWidth - 80, rawEndX));
 
-      // On mobile (stacked layout), target the visible portion of the scoreboard or lower viewport
       const endY =
         !isDesktopSideBySide && sbRect
           ? Math.min(window.innerHeight - 24, Math.max(startCoords.y + 180, sbRect.top + 140))
           : window.innerHeight - 24;
 
-      // On mobile, curve gently outward then back inward toward the stacked scoreboard
       const arcOffset = !isDesktopSideBySide ? Math.sin(t * Math.PI) * 36 : 0;
       const currentX = startCoords.x + (endX - startCoords.x) * t + arcOffset;
       const currentY = startCoords.y + (endY - startCoords.y) * (t * t);
@@ -197,6 +194,7 @@ export default function PayloadTrack({
     requestAnimationFrame(stepDrop);
   }
 
+  // Reveal video immediately if metadata finished loading before React hydration
   useEffect(() => {
     const video = videoRef.current;
     if (video && video.readyState >= 1) {
