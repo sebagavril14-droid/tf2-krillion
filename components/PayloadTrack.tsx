@@ -199,6 +199,16 @@ export default function PayloadTrack({
 
   useEffect(() => {
     const video = videoRef.current;
+    if (video && video.readyState >= 1) {
+      setVideoReady(true);
+      if (animatedHmuRef.current === 0) {
+        video.currentTime = 0;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
 
     if (targetHmu === 0) {
       animatedHmuRef.current = 0;
