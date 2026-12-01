@@ -331,7 +331,6 @@ export default function KrillionGame({
   const [copied, setCopied] = useState(false);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
 
-  // First run of the UTC day = Ranked; subsequent replays on the same UTC day = Practice
   const [isRankedRun, setIsRankedRun] = useState(true);
 
   const [playerName, setPlayerName] = useState("");
@@ -454,7 +453,6 @@ export default function KrillionGame({
     prompt: TF2Prompt,
     matchedAnswer: TF2Answer
   ): Promise<number> {
-    // Only record to global community stats on Ranked runs so replays don't skew rarity
     if (!isRankedRun) {
       return matchedAnswer.pickPercent;
     }
@@ -539,7 +537,7 @@ export default function KrillionGame({
   function handleShare() {
     const grid = results.map((r) => r.tier.emoji).join("");
     const modeTag = isRankedRun ? "" : " (Practice)";
-    const text = `TF2 Krillion #${dayNumber}${modeTag} — ${finalHmu.toLocaleString()} / ${MAX_HMU.toLocaleString()} hmu (${totalScore.toLocaleString()} pts)\n${grid}`;
+    const text = `TF2illion #${dayNumber}${modeTag} — ${finalHmu.toLocaleString()} / ${MAX_HMU.toLocaleString()} hmu (${totalScore.toLocaleString()} pts)\n${grid}`;
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);

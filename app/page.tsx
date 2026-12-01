@@ -68,7 +68,6 @@ export default function HomePage() {
           }))
         );
       } else {
-        // Local fallback when Redis env vars aren't set yet
         setScores((prev) =>
           [
             ...prev.map((entry) => ({ ...entry, isPlayer: false })),
@@ -144,7 +143,7 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-xl font-black tracking-tight text-[#ece5d8]">
-                TF2 <span className="text-[#cf7336]">KRILLION</span>
+                TF2<span className="text-[#cf7336]">illion</span>
               </h1>
               <p className="text-xs text-[#a69d90]">Daily Payload Rarity Trivia</p>
             </div>
@@ -170,7 +169,6 @@ export default function HomePage() {
 
       {/* Main Content + Right-Side Top 30 Scoreboard */}
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col items-center px-4 py-8">
-        {/* Two-Column Arena: Game on Left, Top 30 Scoreboard on Right */}
         <div className="flex w-full flex-col items-start gap-6 lg:flex-row">
           <KrillionGame
             minTop30Score={minTop30Score}
@@ -187,7 +185,7 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Rules & Rarity Breakdown Section (Helps SEO & AdSense Content Review) */}
+        {/* Rules & Rarity Breakdown Section */}
         <section
           id="rules"
           className={`mt-12 w-full rounded-xl border-2 p-6 text-sm transition-all duration-500 ${
