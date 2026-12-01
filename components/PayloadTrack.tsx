@@ -481,7 +481,7 @@ export default function PayloadTrack({
                   }
                 }}
                 onError={() => setVideoError(true)}
-                className="relative z-1 h-full w-full object-cover"
+                className="relative z-10 h-full w-full object-cover"
               />
             )}
 
