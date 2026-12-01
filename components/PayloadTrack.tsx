@@ -481,9 +481,7 @@ export default function PayloadTrack({
                   }
                 }}
                 onError={() => setVideoError(true)}
-                className={`h-full w-full object-cover transition-opacity duration-300 ${
-                  videoReady ? "opacity-100" : "opacity-0"
-                }`}
+                className="relative z-1 h-full w-full object-cover"
               />
             )}
 
