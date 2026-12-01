@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { redis, getUtcDateKey } from "@/lib/redis";
 import { validateAlias } from "@/lib/profanity";
+import { verifyGameSessionToken } from "@/lib/sessionToken";
 
 export interface StoredScoreEntry {
   id: string;
@@ -13,6 +14,12 @@ const SCOREBOARD_TTL_SECONDS = 60 * 60 * 48; // 48 hours
 
 function getBoardKey(): string {
   return `tf2illion:scoreboard:${getUtcDateKey()}`;
+}
+
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return req.headers.get("x-real-ip") || "unknown";
 }
 
 export async function GET() {
@@ -33,9 +40,20 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const rawName = typeof body?.name === "string" ? body.name : "";
+    const sessionToken = typeof body?.sessionToken === "string" ? body.sessionToken : "";
     const points = Number(body?.points);
     const hmu = Number(body?.hmu);
 
+    // 1. Verify signed game session & minimum playtime
+    const sessionCheck = verifyGameSessionToken(sessionToken);
+    if (!sessionCheck.valid) {
+      return NextResponse.json(
+        { ok: false, error: sessionCheck.error },
+        { status: 403 }
+      );
+    }
+
+    // 2. Validate alias (profanity + 16-char limit)
     const check = validateAlias(rawName);
     if (!check.valid) {
       return NextResponse.json(
@@ -44,13 +62,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 3. Validate score & exact hmu ratio
     if (
       !Number.isFinite(points) ||
       points < 1 ||
       points > 7000 ||
       !Number.isFinite(hmu) ||
       hmu < 0 ||
-      hmu > 9000
+      hmu > 9000 ||
+      Math.round(hmu) !== Math.round((Math.round(points) / 7000) * 9000)
     ) {
       return NextResponse.json(
         { ok: false, error: "Invalid score payload." },
@@ -73,6 +93,34 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 4. Burn the single-use session nonce so this game cannot submit twice
+    const nonceKey = `tf2illion:used_session:${sessionCheck.payload.sid}`;
+    const claimed = await redis.set(nonceKey, "1", {
+      nx: true,
+      ex: SCOREBOARD_TTL_SECONDS,
+    });
+    if (!claimed) {
+      return NextResponse.json(
+        { ok: false, error: "This game session has already submitted a score." },
+        { status: 409 }
+      );
+    }
+
+    // 5. Rate-limit by IP (max 2 scoreboard posts per IP per 24 hours)
+    const ip = getClientIp(req);
+    const ipKey = `tf2illion:ratelimit:score:${getUtcDateKey()}:${ip}`;
+    const ipSubmissions = await redis.incr(ipKey);
+    if (ipSubmissions === 1) {
+      await redis.expire(ipKey, 60 * 60 * 24);
+    }
+    if (ipSubmissions > 2) {
+      return NextResponse.json(
+        { ok: false, error: "Daily submission limit reached for this network." },
+        { status: 429 }
+      );
+    }
+
+    // 6. Save to Top 30 leaderboard
     const key = getBoardKey();
     const existing = (await redis.get<StoredScoreEntry[]>(key)) ?? [];
 

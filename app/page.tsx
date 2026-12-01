@@ -43,13 +43,14 @@ export default function HomePage() {
   async function handleAddScore(
     playerName: string,
     points: number,
-    hmu: number
+    hmu: number,
+    sessionToken?: string
   ): Promise<{ ok: boolean; error?: string }> {
     try {
       const res = await fetch("/api/scoreboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: playerName, points, hmu }),
+        body: JSON.stringify({ name: playerName, points, hmu, sessionToken }),
       });
 
       const data = await res.json();

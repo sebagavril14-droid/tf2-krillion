@@ -82,7 +82,8 @@ interface KrillionGameProps {
   onAddScore: (
     playerName: string,
     points: number,
-    hmu: number
+    hmu: number,
+    sessionToken: string
   ) => Promise<{ ok: boolean; error?: string }>;
   onDetonate: () => void;
   onNewGame: () => void;
@@ -331,8 +332,10 @@ export default function KrillionGame({
   const [latestResult, setLatestResult] = useState<RoundResult | null>(null);
   const [copied, setCopied] = useState(false);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
+  const [startingGame, setStartingGame] = useState(false);
 
   const [isRankedRun, setIsRankedRun] = useState(true);
+  const [sessionToken, setSessionToken] = useState<string>("");
 
   const [playerName, setPlayerName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -357,7 +360,8 @@ export default function KrillionGame({
   const currentPrompt = dailyPrompts[roundIndex];
   const totalScore = results.reduce((sum, r) => sum + r.points, 0);
   const finalHmu = Math.round((totalScore / MAX_POSSIBLE_SCORE) * MAX_HMU);
-  const qualifiesForTop30 = isRankedRun && totalScore > 0 && totalScore >= minTop30Score;
+  const qualifiesForTop30 =
+    isRankedRun && sessionToken !== "" && totalScore > 0 && totalScore >= minTop30Score;
 
   useEffect(() => {
     if (phase !== "playing" || submittingAnswer) return;
@@ -386,7 +390,10 @@ export default function KrillionGame({
     }
   }, [phase, roundIndex]);
 
-  function startGame() {
+  async function startGame() {
+    if (startingGame) return;
+    setStartingGame(true);
+
     const freshBoard = getDailyPrompts();
     setDailyBoard(freshBoard);
 
@@ -396,7 +403,24 @@ export default function KrillionGame({
     } catch {
       // Ignore storage errors
     }
-    setIsRankedRun(!alreadyPlayedToday);
+    const ranked = !alreadyPlayedToday;
+    setIsRankedRun(ranked);
+
+    let fetchedToken = "";
+    if (ranked) {
+      try {
+        const res = await fetch("/api/game/start", { method: "POST" });
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.token === "string") {
+            fetchedToken = data.token;
+          }
+        }
+      } catch {
+        // Ignore network errors
+      }
+    }
+    setSessionToken(fetchedToken);
 
     setResults([]);
     setLatestResult(null);
@@ -407,6 +431,7 @@ export default function KrillionGame({
     setCopied(false);
     setNameError(null);
     setScoreSubmitted(false);
+    setStartingGame(false);
     onNewGame();
     setPhase("playing");
   }
@@ -529,7 +554,7 @@ export default function KrillionGame({
 
     setPostingScore(true);
     setNameError(null);
-    const res = await onAddScore(check.cleaned, totalScore, finalHmu);
+    const res = await onAddScore(check.cleaned, totalScore, finalHmu, sessionToken);
     setPostingScore(false);
 
     if (!res.ok) {
@@ -581,9 +606,14 @@ export default function KrillionGame({
           </p>
           <button
             onClick={startGame}
-            className="rounded-lg border-b-4 border-[#8f4819] bg-[#cf7336] px-8 py-3.5 font-black uppercase tracking-wider text-white transition hover:bg-[#e08244] active:translate-y-0.5"
+            disabled={startingGame}
+            className="rounded-lg border-b-4 border-[#8f4819] bg-[#cf7336] px-8 py-3.5 font-black uppercase tracking-wider text-white transition hover:bg-[#e08244] active:translate-y-0.5 disabled:opacity-60"
           >
-            {isRankedRun ? "Push the Cart" : "Play Practice Run"}
+            {startingGame
+              ? "Preparing Cart..."
+              : isRankedRun
+                ? "Push the Cart"
+                : "Play Practice Run"}
           </button>
         </div>
       )}
