@@ -1,84 +1,90 @@
 import { NextRequest, NextResponse } from "next/server";
 import { redis, getUtcDateKey } from "@/lib/redis";
+import { validateAlias } from "@/lib/profanity";
 
 export interface StoredScoreEntry {
   id: string;
   name: string;
-  hmu: number;
   points: number;
+  hmu: number;
 }
 
-const TTL_SECONDS = 60 * 60 * 24 * 7; // Keep daily boards for 7 days
+const SCOREBOARD_TTL_SECONDS = 60 * 60 * 48; // 48 hours
+
+function getBoardKey(): string {
+  return `tf2illion:scoreboard:${getUtcDateKey()}`;
+}
 
 export async function GET() {
-  const dateKey = getUtcDateKey();
-
   if (!redis) {
-    return NextResponse.json({ dateKey, entries: [], persisted: false });
+    return NextResponse.json({ entries: [], persisted: false });
   }
 
   try {
-    const key = `tf2k:scoreboard:${dateKey}`;
-    const entries = (await redis.get<StoredScoreEntry[]>(key)) ?? [];
-    return NextResponse.json({ dateKey, entries, persisted: true });
+    const raw = await redis.get<StoredScoreEntry[]>(getBoardKey());
+    const entries = Array.isArray(raw) ? raw : [];
+    return NextResponse.json({ entries, persisted: true });
   } catch {
-    return NextResponse.json({ dateKey, entries: [], persisted: false });
+    return NextResponse.json({ entries: [], persisted: false });
   }
 }
 
 export async function POST(req: NextRequest) {
-  const dateKey = getUtcDateKey();
-
   try {
     const body = await req.json();
-    const rawName = typeof body.name === "string" ? body.name.trim() : "";
-    const points = Number(body.points);
-    const hmu = Number(body.hmu);
+    const rawName = typeof body?.name === "string" ? body.name : "";
+    const points = Number(body?.points);
+    const hmu = Number(body?.hmu);
 
-    // Basic anti-tamper validation
-    if (!rawName || rawName.length > 20) {
+    const check = validateAlias(rawName);
+    if (!check.valid) {
       return NextResponse.json(
-        { error: "Alias must be 1–20 characters." },
+        { ok: false, error: check.error || "Invalid alias." },
         { status: 400 }
       );
     }
-    if (!Number.isFinite(points) || points < 1 || points > 7000) {
+
+    if (
+      !Number.isFinite(points) ||
+      points < 1 ||
+      points > 7000 ||
+      !Number.isFinite(hmu) ||
+      hmu < 0 ||
+      hmu > 9000
+    ) {
       return NextResponse.json(
-        { error: "Invalid score range." },
-        { status: 400 }
-      );
-    }
-    if (!Number.isFinite(hmu) || hmu < 0 || hmu > 9000) {
-      return NextResponse.json(
-        { error: "Invalid hmu value." },
+        { ok: false, error: "Invalid score payload." },
         { status: 400 }
       );
     }
 
     const newEntry: StoredScoreEntry = {
-      id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name: rawName,
+      id: `player-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: check.cleaned,
       points: Math.round(points),
       hmu: Math.round(hmu),
     };
 
     if (!redis) {
       return NextResponse.json({
-        dateKey,
+        ok: true,
         entries: [newEntry],
         persisted: false,
       });
     }
 
-    const key = `tf2k:scoreboard:${dateKey}`;
+    const key = getBoardKey();
     const existing = (await redis.get<StoredScoreEntry[]>(key)) ?? [];
 
-    const nameTaken = existing.some(
-      (entry) => entry.name.trim().toLowerCase() === rawName.toLowerCase()
+    const duplicate = existing.some(
+      (entry) => entry.name.trim().toLowerCase() === check.cleaned.toLowerCase()
     );
-    if (nameTaken) {
+    if (duplicate) {
       return NextResponse.json(
-        { error: `"${rawName}" is already on today's scoreboard. Choose a different alias!` },
+        {
+          ok: false,
+          error: `"${check.cleaned}" is already on the scoreboard. Choose a different alias!`,
+        },
         { status: 409 }
       );
     }
@@ -87,16 +93,16 @@ export async function POST(req: NextRequest) {
       .sort((a, b) => b.points - a.points)
       .slice(0, 30);
 
-    await redis.set(key, updated, { ex: TTL_SECONDS });
+    await redis.set(key, updated, { ex: SCOREBOARD_TTL_SECONDS });
 
     return NextResponse.json({
-      dateKey,
+      ok: true,
       entries: updated,
       persisted: true,
     });
   } catch {
     return NextResponse.json(
-      { error: "Failed to save score." },
+      { ok: false, error: "Server error while saving score." },
       { status: 500 }
     );
   }

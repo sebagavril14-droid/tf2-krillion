@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, FormEvent } from "react";
 import { TF2Answer, TF2Prompt, getDailyPrompts } from "@/data/tf2Prompts";
+import { MAX_ALIAS_LENGTH, validateAlias } from "@/lib/profanity";
 import PayloadTrack from "./PayloadTrack";
 
 const ROUND_SECONDS = 25;
@@ -509,21 +510,26 @@ export default function KrillionGame({
 
   async function handleScoreboardSubmit(e: FormEvent) {
     e.preventDefault();
-    const trimmed = playerName.trim();
-    if (!trimmed || scoreSubmitted || postingScore) return;
+    if (scoreSubmitted || postingScore) return;
+
+    const check = validateAlias(playerName);
+    if (!check.valid) {
+      setNameError(check.error || "Invalid alias.");
+      return;
+    }
 
     const isNameTaken = existingScoreboardNames.some(
-      (existing) => existing.trim().toLowerCase() === trimmed.toLowerCase()
+      (existing) => existing.trim().toLowerCase() === check.cleaned.toLowerCase()
     );
 
     if (isNameTaken) {
-      setNameError(`"${trimmed}" is already on the scoreboard. Choose a different alias!`);
+      setNameError(`"${check.cleaned}" is already on the scoreboard. Choose a different alias!`);
       return;
     }
 
     setPostingScore(true);
     setNameError(null);
-    const res = await onAddScore(trimmed, totalScore, finalHmu);
+    const res = await onAddScore(check.cleaned, totalScore, finalHmu);
     setPostingScore(false);
 
     if (!res.ok) {
@@ -717,13 +723,18 @@ export default function KrillionGame({
               onSubmit={handleScoreboardSubmit}
               className="mb-6 rounded-lg border-2 border-[#ffd700]/60 bg-gradient-to-r from-[#ffd700]/15 via-[#262018] to-[#181512] p-4"
             >
-              <p className="mb-2 text-xs font-black uppercase tracking-wider text-[#ffd700]">
-                🏆 Top 30 Score! Enter a Unique Alias for Today&apos;s Global Scoreboard:
-              </p>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs font-black uppercase tracking-wider text-[#ffd700]">
+                  🏆 Top 30 Score! Enter a Unique Alias for Today&apos;s Global Scoreboard:
+                </p>
+                <span className="font-mono text-[11px] text-zinc-400">
+                  {playerName.length}/{MAX_ALIAS_LENGTH}
+                </span>
+              </div>
               <div className="flex gap-2">
                 <input
                   type="text"
-                  maxLength={20}
+                  maxLength={MAX_ALIAS_LENGTH}
                   value={playerName}
                   onChange={(e) => {
                     setPlayerName(e.target.value);
