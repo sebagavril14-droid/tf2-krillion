@@ -30,6 +30,14 @@ export function validateAlias(rawName: string): {
     };
   }
 
+  if (/^\d+$/.test(cleaned)) {
+    return {
+      valid: false,
+      cleaned,
+      error: "Alias cannot be numbers only.",
+    };
+  }
+
   if (matcher.hasMatch(cleaned)) {
     return {
       valid: false,

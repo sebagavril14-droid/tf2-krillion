@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { redis, getUtcDateKey } from "@/lib/redis";
 import { validateAlias } from "@/lib/profanity";
 import { verifyGameSessionToken } from "@/lib/sessionToken";
+import { ServerGameSession } from "@/app/api/game/start/route";
 
 export interface StoredScoreEntry {
   id: string;
@@ -10,13 +11,15 @@ export interface StoredScoreEntry {
   hmu: number;
 }
 
-const SCOREBOARD_TTL_SECONDS = 60 * 60 * 48; // 48 hours
+const SCOREBOARD_TTL_SECONDS = 60 * 60 * 48;
 
 function getBoardKey(): string {
   return `tf2illion:scoreboard:${getUtcDateKey()}`;
 }
 
 function getClientIp(req: NextRequest): string {
+  const cfIp = req.headers.get("cf-connecting-ip");
+  if (cfIp) return cfIp.trim();
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0].trim();
   return req.headers.get("x-real-ip") || "unknown";
@@ -41,10 +44,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const rawName = typeof body?.name === "string" ? body.name : "";
     const sessionToken = typeof body?.sessionToken === "string" ? body.sessionToken : "";
-    const points = Number(body?.points);
-    const hmu = Number(body?.hmu);
 
-    // 1. Verify signed game session & minimum playtime
+    // 1. Verify HMAC signature & minimum 15s elapsed playtime
     const sessionCheck = verifyGameSessionToken(sessionToken);
     if (!sessionCheck.valid) {
       return NextResponse.json(
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Validate alias (profanity + 16-char limit)
+    // 2. Validate alias (blocks profanity, >16 chars, and numbers-only bot names)
     const check = validateAlias(rawName);
     if (!check.valid) {
       return NextResponse.json(
@@ -62,49 +63,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Validate score & exact hmu ratio
+    if (!redis) {
+      return NextResponse.json(
+        { ok: false, error: "Scoreboard storage unavailable." },
+        { status: 503 }
+      );
+    }
+
+    // 3. Read the SERVER-VERIFIED score from Redis (never trust client points)
+    const sessionKey = `tf2illion:session:${sessionCheck.payload.sid}`;
+    const serverSession = await redis.get<ServerGameSession>(sessionKey);
+
     if (
-      !Number.isFinite(points) ||
-      points < 1 ||
-      points > 7000 ||
-      !Number.isFinite(hmu) ||
-      hmu < 0 ||
-      hmu > 9000 ||
-      Math.round(hmu) !== Math.round((Math.round(points) / 7000) * 9000)
+      !serverSession ||
+      serverSession.dateKey !== getUtcDateKey() ||
+      serverSession.answeredPromptIds.length === 0 ||
+      serverSession.verifiedPoints < 1 ||
+      serverSession.verifiedPoints > 7000
     ) {
       return NextResponse.json(
-        { ok: false, error: "Invalid score payload." },
-        { status: 400 }
+        { ok: false, error: "No verified game rounds found for this session." },
+        { status: 403 }
       );
     }
 
-    const newEntry: StoredScoreEntry = {
-      id: `player-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name: check.cleaned,
-      points: Math.round(points),
-      hmu: Math.round(hmu),
-    };
-
-    if (!redis) {
-      return NextResponse.json({
-        ok: true,
-        entries: [newEntry],
-        persisted: false,
-      });
-    }
-
-    // 4. Burn the single-use session nonce so this game cannot submit twice
-    const nonceKey = `tf2illion:used_session:${sessionCheck.payload.sid}`;
-    const claimed = await redis.set(nonceKey, "1", {
-      nx: true,
-      ex: SCOREBOARD_TTL_SECONDS,
-    });
-    if (!claimed) {
-      return NextResponse.json(
-        { ok: false, error: "This game session has already submitted a score." },
-        { status: 409 }
-      );
-    }
+    // 4. Burn the session so it cannot be reused
+    await redis.del(sessionKey);
 
     // 5. Rate-limit by IP (max 2 scoreboard posts per IP per 24 hours)
     const ip = getClientIp(req);
@@ -120,7 +104,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 6. Save to Top 30 leaderboard
+    const verifiedPoints = Math.round(serverSession.verifiedPoints);
+    const verifiedHmu = Math.round((verifiedPoints / 7000) * 9000);
+
+    const newEntry: StoredScoreEntry = {
+      id: `player-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: check.cleaned,
+      points: verifiedPoints,
+      hmu: verifiedHmu,
+    };
+
     const key = getBoardKey();
     const existing = (await redis.get<StoredScoreEntry[]>(key)) ?? [];
 

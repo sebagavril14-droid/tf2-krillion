@@ -528,6 +528,7 @@ export default function KrillionGame({
         body: JSON.stringify({
           promptId: prompt.id,
           canonical: matchedAnswer.canonical,
+          sessionToken,
         }),
       });
       if (res.ok) {
