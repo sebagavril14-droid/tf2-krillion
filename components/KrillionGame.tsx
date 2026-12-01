@@ -106,6 +106,28 @@ interface RoundResult {
   tier: RarityTier;
 }
 
+function getTimeUntilNextUtcMidnight(): string {
+  const now = new Date();
+  const nextMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0
+  );
+  const diffMs = Math.max(0, nextMidnight - now.getTime());
+  const totalSeconds = Math.floor(diffMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${String(hours).padStart(2, "0")}h ${String(minutes).padStart(
+    2,
+    "0"
+  )}m ${String(seconds).padStart(2, "0")}s`;
+}
+
 function getRarityTier(pickPercent: number | null): RarityTier {
   if (pickPercent === null) {
     return {
@@ -336,6 +358,7 @@ export default function KrillionGame({
 
   const [isRankedRun, setIsRankedRun] = useState(true);
   const [sessionToken, setSessionToken] = useState<string>("");
+  const [nextResetCountdown, setNextResetCountdown] = useState<string>("");
 
   const [playerName, setPlayerName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -348,6 +371,7 @@ export default function KrillionGame({
   useEffect(() => {
     const todayBoard = getDailyPrompts(new Date());
     setDailyBoard(todayBoard);
+    setNextResetCountdown(getTimeUntilNextUtcMidnight());
 
     try {
       const playedDate = localStorage.getItem(RANKED_PLAYED_KEY);
@@ -355,6 +379,20 @@ export default function KrillionGame({
     } catch {
       // Ignore storage errors
     }
+
+    const countdownInterval = setInterval(() => {
+      setNextResetCountdown(getTimeUntilNextUtcMidnight());
+      const freshBoard = getDailyPrompts(new Date());
+      setDailyBoard((prev) => {
+        if (prev.dateKey !== freshBoard.dateKey) {
+          setIsRankedRun(true);
+          return freshBoard;
+        }
+        return prev;
+      });
+    }, 1000);
+
+    return () => clearInterval(countdownInterval);
   }, []);
 
   const currentPrompt = dailyPrompts[roundIndex];
@@ -615,6 +653,13 @@ export default function KrillionGame({
                 ? "Push the Cart"
                 : "Play Practice Run"}
           </button>
+
+          {!isRankedRun && nextResetCountdown && (
+            <p className="mt-4 font-mono text-xs text-zinc-400">
+              Next Ranked Payload unlocks in{" "}
+              <span className="font-bold text-[#ffd700]">{nextResetCountdown}</span>
+            </p>
+          )}
         </div>
       )}
 
@@ -741,12 +786,20 @@ export default function KrillionGame({
             </p>
           </div>
 
-          {!isRankedRun && (
-            <div className="mb-6 rounded-lg border border-[#3c352e] bg-[#181512] px-4 py-2.5 text-center text-xs text-zinc-400">
-              Practice runs don&apos;t post to the Top 30 Scoreboard. Come back at{" "}
-              <strong className="text-[#ece5d8]">00:00 UTC</strong> for your next Ranked run!
-            </div>
-          )}
+          {/* Live Next Ranked Rounds Countdown */}
+          <div className="mb-6 rounded-lg border border-[#3c352e] bg-[#181512] px-4 py-3 text-center">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
+              Next Ranked Rounds (00:00 UTC)
+            </p>
+            <p className="mt-0.5 font-mono text-lg font-black text-[#ffd700]">
+              {nextResetCountdown || "--h --m --s"}
+            </p>
+            {!isRankedRun && (
+              <p className="mt-1 text-xs text-zinc-400">
+                Practice runs don&apos;t post to the Top 30 Scoreboard.
+              </p>
+            )}
+          </div>
 
           {qualifiesForTop30 && !scoreSubmitted && (
             <form
