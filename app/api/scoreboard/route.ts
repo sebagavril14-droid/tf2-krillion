@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { redis, getUtcDateKey } from "@/Lib/redis";
+import { redis, getUtcDateKey } from "@/lib/redis";
 
 export interface StoredScoreEntry {
   id: string;

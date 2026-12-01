@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { redis, getUtcDateKey } from "@/Lib/redis";
+import { redis, getUtcDateKey } from "@/lib/redis";
 import { TF2_ALL_PROMPTS } from "@/data/tf2Prompts";
 
 const BASELINE_POOL_SIZE = 1000;
