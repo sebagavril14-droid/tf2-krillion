@@ -135,16 +135,16 @@ function getRarityTier(pickPercent: number | null): RarityTier {
       hex: "#71717a",
       badgeBg: "border-zinc-700 bg-zinc-900 text-zinc-400",
       emoji: "⬛",
-      tagline: "The cart stalled on the tracks!",
+      tagline: "Is someone gonna push this thing or what?",
     };
   }
   if (pickPercent <= 0.4) {
     return {
-      label: "Collector's (1 in a Krillion!)",
+      label: "Collector's",
       hex: "#e53935",
       badgeBg: "border-[#aa0000] bg-[#aa0000]/25 text-[#ff6b6b]",
       emoji: "🟥",
-      tagline: "Collector's grade deep cut! Maximum payload blast!",
+      tagline: "Collector's grade deep cut! Sentries Down!",
     };
   }
   if (pickPercent <= 1.5) {
@@ -180,7 +180,7 @@ function getRarityTier(pickPercent: number | null): RarityTier {
       hex: "#476291",
       badgeBg: "border-[#476291] bg-[#476291]/20 text-[#8cb3f5]",
       emoji: "🟦",
-      tagline: "Classic pick—keeps the cart rolling.",
+      tagline: "Classic pick, keeps the cart rolling.",
     };
   }
   return {
@@ -188,7 +188,7 @@ function getRarityTier(pickPercent: number | null): RarityTier {
     hex: "#FFD700",
     badgeBg: "border-[#FFD700]/70 bg-[#FFD700]/15 text-[#FFD700]",
     emoji: "🟨",
-    tagline: "Everyone knows that one—barely budged the cart.",
+    tagline: "Everyone knows that one, barely budged the cart.",
   };
 }
 
